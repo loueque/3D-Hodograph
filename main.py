@@ -24,6 +24,10 @@ df_data = pd.DataFrame({
     "v": -wind_speeds * np.cos(wind_direction),
 }, index=df_pressure_heights.index)
 
+layer_colors = {
+    ""
+}
+
 def CAPE():
     return
 
