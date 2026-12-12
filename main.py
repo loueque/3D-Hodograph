@@ -9,7 +9,7 @@ import math
 import plotly.express as px
 import plotly.graph_objects as go
 
-df = pd.read_csv("Soundings/ElRenoPiedmont.csv")
+df = pd.read_csv("Soundings/Salem_12z_20261211.csv")
 
 # in the 3D space, we use spherical coordinates: radius is wind speed, angle is the direction, z is the pressure height
 # r, theta, z
@@ -85,9 +85,9 @@ layer_colors = {
     "1-2km": "#5797ff",
     "2-3km": "#e3c100",
     "3-6km": "#4ec940",
-    "6-8km": "#000361",
+    "6-8km": "#2F3294",
     "8-13km": "#8f00b3",
-    "13-20km": "#29031e"
+    "13-20km": "#0EE178"
 }
 
 def geopotential_height(p):
@@ -138,6 +138,46 @@ for i in range(len(levels) - 1):
             marker=dict(size=6, color=color),
         )
     )
+
+u_rm = right_mover[0].to("m/s").magnitude
+v_rm = right_mover[1].to("m/s").magnitude
+
+fig.add_trace(
+    go.Scatter3d(
+        x=[u_rm],
+        y=[v_rm],
+        z=[p_w[0]],
+        mode="lines+markers",
+        marker=dict(
+            color="#D68EDA",
+            symbol='diamond',
+            size=10,
+        ),
+        text="RM",
+        hovertemplate=(
+            # "%{customdata}<br>"
+            "Height: %{z:.1f} mb<br>"
+            "u: %{x:.1f} m/s<br>"
+            "v: %{y:.1f} m/s<extra></extra>"
+        ),
+        name='RM',
+        opacity=0.75,
+    )
+)
+
+fig.add_trace(
+    go.Scatter3d(
+        x=[u_rm, u_rm],
+        y=[v_rm, v_rm],
+        z=[p_w[0], p_w[-1]],
+        mode="lines",
+        line=dict(
+            color="#D68EDA",
+            width=5,
+            dash="dash",
+        )
+    )
+)
 
 fig.update_layout(
     title="Sounding",
