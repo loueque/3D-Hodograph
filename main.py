@@ -9,30 +9,36 @@ import math
 import plotly.express as px
 import plotly.graph_objects as go
 
-df = pd.read_csv("Soundings/Amarillo_00z_12062026.csv")
+df = pd.read_csv("Soundings/Salem_12z_20261211.csv")
 
 # in the 3D space, we use spherical coordinates: radius is wind speed, angle is the direction, z is the pressure height
 # r, theta, z
 # x = rcos(theta), y = rsin(theta), z = z
 # instead, lets just use u = -s*sin(theta) and v = -s*cos(theta)
-fundamental_pressure_heights = [1000, 975, 950, 925, 875, 850, 825, 800, 775, 750, 725, 700, 600, 500, 400, 300, 250, 200, 150, 100]
+fundamental_pressure_heights = [
+    1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750, 725, 700,
+    650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100
+]
 df_unique = df.drop_duplicates(subset=["pressure_hPa"], keep="first").copy()
 
 p_top = df["pressure_hPa"].min()
 p_surf = df["pressure_hPa"].max()
 
 active_levels = [p for p in fundamental_pressure_heights if p_top <= p <= p_surf]
+src = df_unique.dropna(subset=["pressure_hPa", "wind speed_m/s", "wind direction_degree"]).sort_values("pressure_hPa")
 
 # remove duplicates, since not every sounding has 1000mb or 900mb as the surface, sometimes...
-df_unique = df_unique.sort_values("pressure_hPa", ascending=False)
-df_indexed = df_unique.set_index("pressure_hPa")
-df_pressure_heights = df_indexed.reindex(active_levels).dropna(
-    subset=["wind speed_m/s", "wind direction_degree"]
-)
+spd = src["wind speed_m/s"].to_numpy()
+ang = np.deg2rad(src["wind direction_degree"].to_numpy())
+u_src, v_src = -spd * np.sin(ang), -spd * np.cos(ang)
 
-levels = df_pressure_heights.index.to_numpy()
-wind_direction = np.deg2rad(df_pressure_heights["wind direction_degree"])
-wind_speeds = df_pressure_heights["wind speed_m/s"]
+# Interpolate u and v onto active_levels
+u = np.interp(active_levels, src["pressure_hPa"], u_src)
+v = np.interp(active_levels, src["pressure_hPa"], v_src)
+
+levels = np.array(active_levels)
+wind_speeds = np.hypot(u, v)
+wind_direction = np.arctan2(-u, -v) % (2 * np.pi)
 
 env_vals = pd.Series({
     "Temperature (C)": df["temperature_C"], 
@@ -54,11 +60,6 @@ td_ver = df["dew point temperature_C"].to_numpy() * units.degC
 
 lfc_p, lfc_t = mc.lfc(p_ver, t_ver, td_ver)
 
-df_data = pd.DataFrame({
-    "u": -(wind_speeds * np.sin(wind_direction)),
-    "v": -(wind_speeds * np.cos(wind_direction)),
-}, index=df_pressure_heights.index)
-
 layer_colors = {
     "0-1km": "#f0324c",
     "1-2km": "#5797ff",
@@ -72,17 +73,13 @@ layer_colors = {
 def geopotential_height(p):
     return -8 * np.log(p/1000)
 
-u = -(wind_speeds * np.sin(wind_direction))
-v = -(wind_speeds * np.cos(wind_direction))
-
-z_km = -8.0 * np.log(levels / 1000.0)
+z_km = -8.5 * np.log(levels / 1000.0)
 # Or using MetPy standard atmosphere height in km:
 # z_km = mc.pressure_to_height_std(levels * units.hPa).to("km").magnitude
 
 bins = [0, 1, 2, 3, 6, 8, 13, 20]
 labels = ["0-1km", "1-2km", "2-3km", "3-6km", "6-8km", "8-13km", "13-20km"]
 
-# Classify each segment by its midpoint height in km
 z_mid = 0.5 * (z_km[:-1] + z_km[1:])
 seg_layers = pd.cut(z_mid, bins=bins, labels=labels, include_lowest=True).astype(str)
 
@@ -123,7 +120,7 @@ for i in range(len(levels) - 1):
     )
 
 fig.update_layout(
-    title="Amarillo 00z Hodograph Sounding - 12/06/2026",
+    title="Salem 12z 3D Hodograph Sounding - 12/11/2026",
     scene=dict(
         xaxis_title="U Wind Component",
         yaxis_title="V Wind Component",
