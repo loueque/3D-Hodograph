@@ -9,7 +9,7 @@ import math
 import plotly.express as px
 import plotly.graph_objects as go
 
-df = pd.read_csv("Soundings/Salem_12z_20261211.csv")
+df = pd.read_csv("Soundings/ElRenoPiedmont.csv")
 
 # in the 3D space, we use spherical coordinates: radius is wind speed, angle is the direction, z is the pressure height
 # r, theta, z
@@ -20,19 +20,24 @@ fundamental_pressure_heights = [
     650, 600, 550, 500, 450, 400, 350, 300, 250, 200, 150, 100
 ]
 df_unique = df.drop_duplicates(subset=["pressure_hPa"], keep="first").copy()
+for col in ["pressure_hPa", "wind speed_m/s", "wind direction_degree", "geopotential height_m"]:
+    if df_unique[col].dtype == object or pd.api.types.is_string_dtype(df_unique[col]):
+        df_unique[col] = df_unique[col].astype(str).str.strip().replace("", np.nan)
+    df_unique[col] = pd.to_numeric(df_unique[col], errors="coerce")
 
 p_top = df["pressure_hPa"].min()
 p_surf = df["pressure_hPa"].max()
-
 active_levels = [p for p in fundamental_pressure_heights if p_top <= p <= p_surf]
-src = df_unique.dropna(subset=["pressure_hPa", "wind speed_m/s", "wind direction_degree"]).sort_values("pressure_hPa")
+
+src = df_unique.dropna(subset=["pressure_hPa", "wind speed_m/s", "wind direction_degree", "geopotential height_m"]).sort_values("pressure_hPa")
 
 # remove duplicates, since not every sounding has 1000mb or 900mb as the surface, sometimes...
-spd = src["wind speed_m/s"].to_numpy()
-ang = np.deg2rad(src["wind direction_degree"].to_numpy())
+spd = src["wind speed_m/s"].to_numpy(dtype=float)
+wind_dir = src["wind direction_degree"].to_numpy(dtype=float)
+ang = np.deg2rad(wind_dir)
+height_m = src["geopotential height_m"].to_numpy()
 u_src, v_src = -spd * np.sin(ang), -spd * np.cos(ang)
 
-# Interpolate u and v onto active_levels
 u = np.interp(active_levels, src["pressure_hPa"], u_src)
 v = np.interp(active_levels, src["pressure_hPa"], v_src)
 
@@ -59,6 +64,21 @@ t_ver = df["temperature_C"].to_numpy() * units.degC
 td_ver = df["dew point temperature_C"].to_numpy() * units.degC
 
 lfc_p, lfc_t = mc.lfc(p_ver, t_ver, td_ver)
+
+wind_prof = (
+    df_unique.dropna(subset=["pressure_hPa", "wind speed_m/s", "wind direction_degree", "geopotential height_m"])
+    .sort_values("pressure_hPa", ascending=False)
+)
+
+p_w = wind_prof["pressure_hPa"].to_numpy() * units.hPa
+h_w = wind_prof["geopotential height_m"].to_numpy() * units.meters
+u_w, v_w = mc.wind_components(
+    wind_prof["wind speed_m/s"].to_numpy(dtype=float) * units("m/s"),
+    wind_prof["wind direction_degree"].to_numpy(dtype=float) * units.degree,
+)
+
+right_mover, left_mover, wind_mean = mc.bunkers_storm_motion(p_w, u_w, v_w, h_w)
+print(right_mover, left_mover)
 
 layer_colors = {
     "0-1km": "#f0324c",
@@ -120,7 +140,7 @@ for i in range(len(levels) - 1):
     )
 
 fig.update_layout(
-    title="Salem 12z 3D Hodograph Sounding - 12/11/2026",
+    title="Sounding",
     scene=dict(
         xaxis_title="U Wind Component",
         yaxis_title="V Wind Component",
