@@ -9,7 +9,7 @@ import math
 import plotly.express as px
 import plotly.graph_objects as go
 
-df = pd.read_csv("Soundings/Salem_12z_20261211.csv")
+df = pd.read_csv("Soundings/Birmingham_00z_20110428.csv")
 
 # in the 3D space, we use spherical coordinates: radius is wind speed, angle is the direction, z is the pressure height
 # r, theta, z
@@ -22,7 +22,7 @@ fundamental_pressure_heights = [
 df_unique = df.drop_duplicates(subset=["pressure_hPa"], keep="first").copy()
 for col in ["pressure_hPa", "wind speed_m/s", "wind direction_degree", "geopotential height_m"]:
     if df_unique[col].dtype == object or pd.api.types.is_string_dtype(df_unique[col]):
-        df_unique[col] = df_unique[col].astype(str).str.strip().replace("", np.nan)
+        df_unique[col] = df_unique[col].astype(str).str.strip().replace("", np.nan) # type: ignore
     df_unique[col] = pd.to_numeric(df_unique[col], errors="coerce")
 
 p_top = df["pressure_hPa"].min()
@@ -68,26 +68,38 @@ lfc_p, lfc_t = mc.lfc(p_ver, t_ver, td_ver)
 wind_prof = (
     df_unique.dropna(subset=["pressure_hPa", "wind speed_m/s", "wind direction_degree", "geopotential height_m"])
     .sort_values("pressure_hPa", ascending=False)
+    .drop_duplicates(subset=["geopotential height_m"], keep="first")
 )
 
 p_w = wind_prof["pressure_hPa"].to_numpy() * units.hPa
-h_w = wind_prof["geopotential height_m"].to_numpy() * units.meters
+h_ms = wind_prof["geopotential height_m"].to_numpy() * units.meters
+h_w = h_ms - h_ms[0]
 u_w, v_w = mc.wind_components(
     wind_prof["wind speed_m/s"].to_numpy(dtype=float) * units("m/s"),
     wind_prof["wind direction_degree"].to_numpy(dtype=float) * units.degree,
 )
 
-right_mover, left_mover, wind_mean = mc.bunkers_storm_motion(p_w, u_w, v_w, h_w)
-print(right_mover, left_mover)
+right_mover = None
+left_mover = None
+wind_mean = None
+
+max_h_agl = h_w.max()
+if max_h_agl < 6000 * units.meters:
+    zero_vec = np.array([0.0, 0.0]) * units("m/s")
+    right_mover = zero_vec
+    left_mover = zero_vec
+    wind_mean = zero_vec
+else:
+    right_mover, left_mover, wind_mean = mc.bunkers_storm_motion(p_w, u_w, v_w, h_w)
 
 layer_colors = {
-    "0-1km": "#f0324c",
-    "1-2km": "#5797ff",
-    "2-3km": "#e3c100",
-    "3-6km": "#4ec940",
-    "6-8km": "#2F3294",
-    "8-13km": "#8f00b3",
-    "13-20km": "#0EE178"
+    "0-1km": "#ff0022",
+    "1-2km": "#1a72ff",
+    "2-3km": "#ffe23c",
+    "3-6km": "#44cb4d",
+    "6-8km": "#2A1CC4",
+    "8-13km": "#b51adc",
+    "13-20km": "#FF8800"
 }
 
 def geopotential_height(p):
